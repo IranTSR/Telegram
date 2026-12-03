@@ -43,10 +43,13 @@ class TelegramBuildAppPlugin : Plugin<Project> {
                 ?: error("Apply com.android.application before org.telegram.build-app-plugin")
         val telegramApp = project.extensions.create("telegramApp", TelegramAppExtension::class.java)
 
-        // Only release is built for every flavor; other build types only for afat.
+        // Debug variants are only built for the universal "afat" flavor. This fork keeps the
+        // per-ABI flavors (a64/a32/x64/x86) of TMessagesProj_AppStandalone, whose release APKs
+        // are produced by the "standalone" build type, so pruning must stay limited to debug:
+        // an `!= "release"` test would disable a64Standalone & friends and break the 5-APK CI.
         androidComponents.beforeVariants { variant ->
             val flavors = variant.productFlavors.map { it.second }
-            if (variant.buildType != "release" && "afat" !in flavors) {
+            if (variant.buildType == "debug" && "afat" !in flavors) {
                 variant.enable = false
             }
         }
