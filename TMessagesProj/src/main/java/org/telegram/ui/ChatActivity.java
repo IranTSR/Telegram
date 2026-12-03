@@ -1299,7 +1299,10 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_VIEW_STATISTICS = 115;
     public final static int OPTION_WELCOME_REVERT = 116;
     public final static int OPTION_SEND_MONEY = 117;
-    public final static int OPTION_DELETE_FROM_DEVICE = 118;
+    public final static int OPTION_STOP_LIVE_LOCATION = 118;
+    public final static int OPTION_GIFT_ONCHAIN_OFFER_DECLINE = 119;
+    // fork option; moved off 118 when upstream's OPTION_STOP_LIVE_LOCATION landed on it
+    public final static int OPTION_DELETE_FROM_DEVICE = 120;
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.messagesRead,

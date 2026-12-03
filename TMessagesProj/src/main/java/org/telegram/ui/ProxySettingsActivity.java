@@ -202,7 +202,7 @@ public class ProxySettingsActivity extends BaseFragment {
     private TextSettingsCell xrayStatusCell;
     private TextSettingsCell aetherStatusCell;
     private TextSettingsCell amneziaDiagnosticsCell;
-    private ActionBarMenuItem doneItem;
+    private SimpleActionBarDoneButton doneItem;
     private boolean xrayStatusUpdates;
     private final Runnable xrayStatusUpdater = new Runnable() {
         @Override
@@ -1418,6 +1418,13 @@ public class ProxySettingsActivity extends BaseFragment {
             return field >= FIELD_AETHER_PROTOCOL && field <= FIELD_AETHER_GREASE_SIGALGS;
         }
         return false;
+    }
+
+    private void showShareQrCode(Context context, String link) {
+        QRCodeBottomSheet alert = new QRCodeBottomSheet(context, LocaleController.getString(R.string.ShareQrCode), link, LocaleController.getString(R.string.QRCodeLinkHelpProxy), true);
+        Bitmap icon = SvgHelper.getBitmap(AndroidUtilities.readRes(R.raw.qr_dog), AndroidUtilities.dp(60), AndroidUtilities.dp(60), false);
+        alert.setCenterImage(icon);
+        showDialog(alert);
     }
 
     private void updatePasteCell() {
