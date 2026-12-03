@@ -29,8 +29,7 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION_NAME: "${{ github.ref == 'refs/heads/upgrade/telegram-13.4.0-awg' && '13.4.3' || '13.1.4' }}"
-  RELEASE_TAG: "${{ github.ref == 'refs/heads/upgrade/telegram-13.4.0-awg' && 'v13.4.3-awg-userspace1' || 'v13.1.4-awg-userspace3' }}"
+  APK_DIR: TMessagesProj_AppStandalone/build/outputs/apk
 
 jobs:
   build:
@@ -40,9 +39,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: upgrade/telegram-13.4.0-awg
           submodules: recursive
           fetch-depth: 1
+
+      - name: Resolve app version from gradle.properties
+        run: |
+          set -euo pipefail
+          VERSION="$(grep -m1 '^APP_VERSION_NAME=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')"
+          CODE="$(grep -m1 '^APP_VERSION_CODE=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')"
+          echo "APP_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=v${VERSION}-awg1" >> "$GITHUB_ENV"
+          echo "Built version: $VERSION ($CODE), release tag v${VERSION}-awg1"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -136,16 +144,38 @@ jobs:
             -PRELEASE_KEY_ALIAS="${{ secrets.ALIAS_NAME }}" \
             --stacktrace
 
-      - name: Rename APKs
+      - name: Collect and rename APKs
         run: |
-          OUT=TMessagesProj_AppStandalone/build/outputs/apk
+          set -euo pipefail
           mkdir -p dist
-          mv "$OUT/afat/standalone/app.apk"  "dist/Telegram-Proxy-${{ env.APP_VERSION_NAME }}-universal.apk"
-          mv "$OUT/a64/standalone/app.apk"   "dist/Telegram-Proxy-${{ env.APP_VERSION_NAME }}-arm64.apk"
-          mv "$OUT/a32/standalone/app.apk"   "dist/Telegram-Proxy-${{ env.APP_VERSION_NAME }}-arm32.apk"
-          mv "$OUT/x64/standalone/app.apk"   "dist/Telegram-Proxy-${{ env.APP_VERSION_NAME }}-x86_64.apk"
-          mv "$OUT/x86/standalone/app.apk"   "dist/Telegram-Proxy-${{ env.APP_VERSION_NAME }}-x86.apk"
+          abi_of() {
+            case "$1" in
+              afat*) echo universal ;;
+              a64*) echo arm64 ;;
+              a32*) echo arm32 ;;
+              x64*) echo x86_64 ;;
+              x86*) echo x86 ;;
+              *) echo "" ;;
+            esac
+          }
+          count=0
+          while IFS= read -r apk; do
+            rel="${apk#$APK_DIR/}"
+            case "$rel" in *debug*) continue ;; esac
+            variant="$(printf '%s' "$rel" | cut -d/ -f1 | tr 'A-Z' 'a-z')"
+            tag="$(abi_of "$variant")"
+            [ -n "$tag" ] || continue
+            cp "$apk" "dist/Telegram-Proxy-${APP_VERSION_NAME}-${tag}.apk"
+            echo "collected $apk -> ${tag}"
+            count=$((count + 1))
+          done < <(find "$APK_DIR" -type f -name '*.apk' | sort)
+          echo "total APKs collected: $count"
           ls -la dist
+          if [ "$count" -lt 5 ]; then
+            echo "::error::expected 5 release APKs (universal/arm64/arm32/x86_64/x86), got $count"
+            find "$APK_DIR" -type f -name '*.apk' || true
+            exit 1
+          fi
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4
@@ -154,17 +184,18 @@ jobs:
           path: dist/*.apk
 
       - name: Publish GitHub Release
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/feature/amneziawg-userspace-proxy') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          target_commitish: feature/amneziawg-userspace-proxy
-          name: Telegram Proxy ${{ env.APP_VERSION_NAME }} — AmneziaWG Userspace
+          target_commitish: ${{ github.ref_name }}
+          name: Telegram Proxy ${{ env.APP_VERSION_NAME }} — AmneziaWG + XRay
+          fail_on_unmatched_files: true
           files: dist/*.apk
           body: |
-            Telegram ${{ env.APP_VERSION_NAME }} with built-in XRay (VLESS, Shadowsocks, VMess, Trojan, Hysteria2), Aether (WARP), and an AmneziaWG userspace SOCKS5 engine with endpoint resolution and in-app diagnostics.
-            AmneziaWG uses the gVisor userspace network stack and Telegram's native proxy API; it does not start Android VpnService or display the system VPN indicator.
-            XRay core v26.7.28 and Aether core v2.4.0 bundled for all architectures.
+            Telegram ${{ env.APP_VERSION_NAME }} (version code ${{ env.APP_VERSION_CODE }}) built from official upstream ${{ env.APP_VERSION_NAME }}, keeping this fork's proxy stack: built-in XRay (VLESS, Shadowsocks, VMess, Trojan, Hysteria2), Aether (WARP), native AmneziaWG and the AmneziaWG userspace SOCKS5 engine with endpoint resolution and in-app diagnostics.
+            AmneziaWG userspace mode uses the gVisor network stack and Telegram's native proxy API; it does not start Android VpnService or show the system VPN indicator.
+            XRay core v26.7.28 and Aether core v2.4.0 bundled; libawgproxy built for all four ABIs.
 
             - **universal**: all ABIs (armeabi-v7a, arm64-v8a, x86, x86_64)
             - **arm64**: arm64-v8a (most modern phones)
