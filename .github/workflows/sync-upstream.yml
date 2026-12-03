@@ -25,7 +25,6 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Merge latest official Telegram Android source
-        id: merge
         shell: bash
         run: |
           set -euo pipefail
@@ -38,11 +37,12 @@ jobs:
           git log -1 --oneline upstream/master
           echo "Fork feature branch before merge:"
           git log -1 --oneline HEAD
-          git merge -X ours --no-edit --no-ff upstream/master -m "Merge official Telegram upstream 13.4.3; preserve fork-specific proxy changes"
+          git merge -X ours --no-edit --no-ff upstream/master -m "Merge latest official Telegram upstream; preserve fork-specific proxy changes"
           git push origin HEAD:upgrade/telegram-13.4.0-awg
 
-      - name: Trigger APK build for merged source
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh workflow run build.yml --ref upgrade/telegram-13.4.0-awg -f publish_release=false
+  build:
+    needs: sync
+    uses: ./.github/workflows/build.yml
+    with:
+      publish_release: false
+    secrets: inherit
