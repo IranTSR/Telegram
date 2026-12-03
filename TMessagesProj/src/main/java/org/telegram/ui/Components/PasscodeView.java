@@ -1,5 +1,6 @@
 package org.telegram.ui.Components;
 
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 
@@ -74,7 +75,7 @@ import org.telegram.messenger.support.fingerprint.FingerprintManagerCompat;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProviderBuilder;
-import org.telegram.ui.Components.blur3.source.BlurredBackgroundSourceBitmap;
+import org.telegram.utils.glass.source.GlassSourceBitmap;
 import org.telegram.ui.QrShare.QrGlass;
 import org.telegram.ui.QrShare.QrRender;
 import org.telegram.ui.Components.chat.ViewPositionWatcher;
@@ -102,6 +103,7 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
         } else if (id == NotificationCenter.passcodeDismissed && isAppLock()) {
             if (args[0] != this) {
                 setVisibility(GONE);
+                onHidden();
             }
         }
     }
@@ -479,7 +481,7 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
     // glass of the number buttons, as on the QR screen: the background keeps a low-res copy of itself
     // that is used directly as the blur source
     private static final int GLASS_WIDTH = 54;
-    private final BlurredBackgroundSourceBitmap glassSource = new BlurredBackgroundSourceBitmap();
+    private final GlassSourceBitmap glassSource = new GlassSourceBitmap();
     private final BlurredBackgroundDrawableViewFactory glassFactory = new BlurredBackgroundDrawableViewFactory(glassSource);
     private final ReferenceList<View> glassViews = new ReferenceList<>();
     private @Nullable Bitmap glassBitmap;
@@ -578,6 +580,8 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
                         backgroundDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
                         backgroundDrawable.draw(canvas);
                     } else {
+                        // a negative value (system bar insets) would leave the bottom edge uncovered
+                        final int keyboardHeight = Math.max(0, PasscodeView.this.keyboardHeight);
                         float scaleX = (float) getMeasuredWidth() / (float) backgroundDrawable.getIntrinsicWidth();
                         float scaleY = (float) (getMeasuredHeight() + keyboardHeight) / (float) backgroundDrawable.getIntrinsicHeight();
                         float scale = Math.max(scaleX, scaleY);
@@ -1304,8 +1308,8 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
         super.onAttachedToWindow();
 
         if (isAppLock()) {
-            NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.didGenerateFingerprintKeyPair);
-            NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.passcodeDismissed);
+            NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.didGenerateFingerprintKeyPair);
+            NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.passcodeDismissed);
         }
 
         if (keyboardNotifier == null && getParent() instanceof View) {

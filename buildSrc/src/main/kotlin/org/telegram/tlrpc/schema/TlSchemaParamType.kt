@@ -10,7 +10,9 @@ sealed class TlSchemaParamType {
         ): Primary()
 
         data class Object(
-            val name: String
+            val name: String,
+            // bare type (`agent.settings`): name is the boxed type, this is the constructor predicate
+            val bareConstructor: String? = null
         ) : Primary()
 
         data object X : Primary()
@@ -36,6 +38,11 @@ sealed class TlSchemaParamType {
 
     companion object {
         fun parse(flags: Set<String>, typeName: String): TlSchemaParamType {
+            // a type may come in parentheses, e.g. `flags.0?(Vector<payments.StarGiftOnchainOfferTxMessage>)` (layer 234)
+            if (typeName.length > 2 && typeName.first() == '(' && typeName.last() == ')') {
+                return parse(flags, typeName.substring(1, typeName.length - 1))
+            }
+
             if (typeName == "#") {
                 return Flags
             }
