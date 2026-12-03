@@ -38,7 +38,7 @@ jobs:
           git log -1 --oneline upstream/master
           echo "Fork feature branch before merge:"
           git log -1 --oneline HEAD
-          git merge --no-edit --no-ff upstream/master -m "Merge official Telegram upstream 13.4.0"
+          git merge -X ours --no-edit --no-ff upstream/master -m "Merge official Telegram upstream 13.4.3; preserve fork-specific proxy changes"
           git push origin HEAD:upgrade/telegram-13.4.0-awg
 
       - name: Trigger APK build for merged source
