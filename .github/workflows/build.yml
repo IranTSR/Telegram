@@ -19,12 +19,7 @@ on:
     branches:
       - fix/xray-protocols-connection
       - feature/amneziawg-userspace-proxy
-  workflow_dispatch:
-    inputs:
-      publish_release:
-        description: "Create a GitHub Release with the 5 APKs"
-        type: boolean
-        default: false
+
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
