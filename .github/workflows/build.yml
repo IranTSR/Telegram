@@ -2,11 +2,19 @@
 name: Build Telegram Proxy
 
 on:
-  push:
-    branches:
-      - fix/xray-protocols-connection
-      - feature/amneziawg-native-engine
-      - feature/amneziawg-userspace-proxy
+  workflow_call:
+    inputs:
+      publish_release:
+        description: "Create a GitHub Release with the 5 APKs"
+        type: boolean
+        required: false
+        default: false
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Create a GitHub Release with the 5 APKs"
+        type: boolean
+        default: false
   pull_request:
     branches:
       - fix/xray-protocols-connection
@@ -37,9 +45,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # No ref: checkout the branch/tag that triggered the workflow
-          # (workflow_dispatch on update/aether-2.4.0-telegram-latest must
-          # build that branch, not xray-proxy).
+          ref: upgrade/telegram-13.4.0-awg
           submodules: recursive
           fetch-depth: 1
 
