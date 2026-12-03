@@ -26,8 +26,8 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION_NAME: "${{ github.ref == 'refs/heads/upgrade/telegram-13.4.0-awg' && '13.4.0' || '13.1.4' }}"
-  RELEASE_TAG: "${{ github.ref == 'refs/heads/upgrade/telegram-13.4.0-awg' && 'v13.4.0-awg-userspace1' || 'v13.1.4-awg-userspace3' }}"
+  APP_VERSION_NAME: "${{ github.ref == 'refs/heads/upgrade/telegram-13.4.0-awg' && '13.4.3' || '13.1.4' }}"
+  RELEASE_TAG: "${{ github.ref == 'refs/heads/upgrade/telegram-13.4.0-awg' && 'v13.4.3-awg-userspace1' || 'v13.1.4-awg-userspace3' }}"
 
 jobs:
   build:
