@@ -159,19 +159,9 @@ android {
 
     defaultConfig.versionCode = Integer.parseInt(APP_VERSION_CODE)
 
-    applicationVariants.all { variant ->
-        variant.outputs.all { output ->
-            outputFileName = "app.apk"
-            output.versionCodeOverride = defaultConfig.versionCode * 10 + variant.productFlavors.get(0).abiVersionCode
-        }
-    }
-
-    variantFilter { variant ->
-        def names = variant.flavors*.name
-        if (variant.buildType.name == "debug" && !names.contains("afat")) {
-            setIgnore(true)
-        }
-    }
+    // AGP 9 removed the legacy variant API (applicationVariants / variantFilter).
+    // APK file name comes from `telegramApp { apkName }` below and the per-ABI version code
+    // digit + the "debug only for afat" filter live in buildSrc TelegramBuildAppPlugin.
 
     defaultConfig {
         minSdk 23

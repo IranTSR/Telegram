@@ -24,7 +24,16 @@ class TelegramBuildAppPlugin : Plugin<Project> {
 
     private companion object {
         // Last digit of the APK/AAB version code, by the "minApi" flavor.
-        val ABI_VERSION_CODES = mapOf("bundleAfat" to 1, "afat" to 9)
+        // afat/bundleAfat come from upstream; a64/a32/x64/x86 are this fork's per-ABI flavors
+        // of TMessagesProj_AppStandalone and must match the `abiVersionCode` in its productFlavors.
+        val ABI_VERSION_CODES = mapOf(
+            "bundleAfat" to 1,
+            "afat" to 9,
+            "a64" to 8,
+            "a32" to 7,
+            "x64" to 6,
+            "x86" to 5,
+        )
     }
 
     override fun apply(project: Project) {
