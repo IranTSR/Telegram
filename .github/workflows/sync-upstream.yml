@@ -1,0 +1,48 @@
+name: Sync official Telegram Android upstream
+
+on:
+  push:
+    branches:
+      - upgrade/telegram-13.4.0-awg
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: telegram-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: startsWith(github.event.head_commit.message, 'ci: prepare Telegram 13.4.0 upgrade build') || startsWith(github.event.head_commit.message, 'Merge official Telegram upstream')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout upgrade branch
+        uses: actions/checkout@v4
+        with:
+          ref: upgrade/telegram-13.4.0-awg
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Merge latest official Telegram Android source
+        id: merge
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/TelegramMessenger/Telegram-Android.git
+          git fetch --no-tags upstream master
+          echo "Official upstream commit:"
+          git log -1 --oneline upstream/master
+          echo "Fork feature branch before merge:"
+          git log -1 --oneline HEAD
+          git merge --no-edit --no-ff upstream/master -m "Merge official Telegram upstream 13.4.0"
+          git push origin HEAD:upgrade/telegram-13.4.0-awg
+
+      - name: Trigger APK build for merged source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run build.yml --ref upgrade/telegram-13.4.0-awg -f publish_release=false
