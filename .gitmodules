@@ -18,7 +18,7 @@
 	url = https://github.com/xiph/ogg.git
 [submodule "TMessagesProj/jni/third_party/xiph/opusfile"]
 	path = TMessagesProj/jni/third_party/xiph/opusfile
-	url = https://github.com/xiph/opus.git
+	url = https://github.com/xiph/opusfile.git
 [submodule "TMessagesProj/jni/third_party/xiph/opus"]
 	path = TMessagesProj/jni/third_party/xiph/opus
 	url = https://github.com/xiph/opus.git
