@@ -15,7 +15,6 @@ concurrency:
 
 jobs:
   sync:
-    if: startsWith(github.event.head_commit.message, 'ci: prepare Telegram 13.4.0 upgrade build') || startsWith(github.event.head_commit.message, 'Merge official Telegram upstream')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout upgrade branch
