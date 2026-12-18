@@ -1,6 +1,8 @@
 name: Build Telegram Cache Delete
 
 on:
+  push:
+    branches: [feature/cache-delete-clean]
   workflow_dispatch:
     inputs:
       publish_release:
