@@ -1,0 +1,96 @@
+name: Build Telegram Cache Delete
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Create a GitHub prerelease with the arm64 APK"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+env:
+  APP_VERSION_NAME: "13.4.6"
+  RELEASE_TAG: "v13.4.6-cachedelete1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Install SDK packages
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> $GITHUB_ENV
+
+      - name: Decode debug signing keystore
+        run: |
+          echo "${{ secrets.DEBUG_KEYSTORE_PKCS12_B64 }}" | base64 -d > TMessagesProj/config/debug.keystore
+          ls -la TMessagesProj/config/debug.keystore
+          keytool -list -keystore TMessagesProj/config/debug.keystore -storepass android -alias debug | grep -i "SHA256" || true
+
+      - name: Build arm64 standalone APK
+        run: |
+          ./gradlew :TMessagesProj_AppStandalone:assembleA64Standalone \
+            -PRELEASE_STORE_PASSWORD=android \
+            -PRELEASE_KEY_PASSWORD=android \
+            -PRELEASE_KEY_ALIAS=debug \
+            --stacktrace
+
+      - name: Rename APK and verify
+        run: |
+          OUT=TMessagesProj_AppStandalone/build/outputs/apk
+          find "$OUT" -name "*.apk" -ls
+          mkdir -p dist
+          cp "$OUT/a64/standalone/app.apk" "dist/Telegram-${{ env.APP_VERSION_NAME }}-cachedelete-arm64.apk"
+          ls -la dist
+          sha256sum dist/*.apk | tee dist/SHA256SUMS.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/*.apk | head -20 || true
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging dist/*.apk | head -5 || true
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Telegram-${{ env.APP_VERSION_NAME }}-cachedelete-arm64
+          path: dist/*
+
+      - name: Publish GitHub prerelease
+        if: inputs.publish_release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: Telegram ${{ env.APP_VERSION_NAME }} — Delete from cache
+          prerelease: true
+          files: dist/*
+          body: |
+            Clean Telegram ${{ env.APP_VERSION_NAME }} (upstream 13.4.6) with only one added feature:
+            **Delete from cache** in the message menu — no confirmation, one tap deletes all
+            downloaded media of that post/album together, and the chat immediately shows the
+            download state without leaving and re-entering.
+
+            No proxy/Xray/Aether changes. Package `org.telegram.messenger.debug`, installs
+            side-by-side with official Telegram and other forks. arm64-v8a APK.
+            Signed with a stable debug key, so future builds of this variant install in place.

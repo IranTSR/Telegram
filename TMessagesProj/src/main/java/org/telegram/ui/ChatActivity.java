@@ -1302,6 +1302,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_SEND_MONEY = 117;
     public final static int OPTION_STOP_LIVE_LOCATION = 118;
     public final static int OPTION_GIFT_ONCHAIN_OFFER_DECLINE = 119;
+    public final static int OPTION_DELETE_FROM_CACHE = 120;
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.messagesRead,
@@ -34987,6 +34988,222 @@ public class ChatActivity extends BaseFragment implements
         MediaController.saveFile(path, getParentActivity(), messageObject.isVideo() ? 1 : 0, null, null);
     }
 
+
+    // Delete-from-cache (ported behavior from Telegram X): one tap, no confirmation,
+    // deletes every downloaded media file of the selected post/album and refreshes
+    // the visible rows immediately so the download state shows without leaving the chat.
+    private ArrayList<MessageObject> getMessagesForDeleteFromCache() {
+        ArrayList<MessageObject> result = new ArrayList<>();
+        if (selectedObject == null) {
+            return result;
+        }
+        if (selectedObjectGroup != null && !selectedObjectGroup.messages.isEmpty()) {
+            result.addAll(selectedObjectGroup.messages);
+            return result;
+        }
+        long groupId = selectedObject.getGroupId();
+        if (groupId != 0) {
+            for (int a = 0, N = messages.size(); a < N; a++) {
+                MessageObject messageObject = messages.get(a);
+                if (messageObject != null && messageObject.getGroupId() == groupId
+                        && messageObject.getDialogId() == selectedObject.getDialogId()) {
+                    result.add(messageObject);
+                }
+            }
+        }
+        if (result.isEmpty()) {
+            result.add(selectedObject);
+        }
+        return result;
+    }
+
+    private void collectCachedFilesForMessage(MessageObject messageObject, HashSet<String> paths, ArrayList<File> files) {
+        if (messageObject == null || messageObject.messageOwner == null) {
+            return;
+        }
+        FileLoader fileLoader = FileLoader.getInstance(currentAccount);
+        ArrayList<File> candidates = new ArrayList<>();
+        try {
+            candidates.add(fileLoader.getPathToMessage(messageObject.messageOwner, false, false));
+            candidates.add(fileLoader.getPathToMessage(messageObject.messageOwner, true, false));
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        TLRPC.Document document = messageObject.getDocument();
+        if (document != null) {
+            candidates.add(fileLoader.getPathToAttach(document, null, false, false));
+            candidates.add(fileLoader.getPathToAttach(document, null, true, false));
+            String fileName = FileLoader.getAttachFileName(document);
+            addFileNameInMediaDirs(fileName, candidates);
+        }
+        TLRPC.MessageMedia media = MessageObject.getMedia(messageObject.messageOwner);
+        if (media != null && media.alt_documents != null) {
+            for (int a = 0, N = media.alt_documents.size(); a < N; a++) {
+                TLRPC.Document altDocument = media.alt_documents.get(a);
+                if (altDocument != null) {
+                    candidates.add(fileLoader.getPathToAttach(altDocument, null, false, false));
+                    candidates.add(fileLoader.getPathToAttach(altDocument, null, true, false));
+                    addFileNameInMediaDirs(FileLoader.getAttachFileName(altDocument), candidates);
+                }
+            }
+        }
+        if (messageObject.photoThumbs != null) {
+            for (int a = 0, N = messageObject.photoThumbs.size(); a < N; a++) {
+                TLRPC.PhotoSize photoSize = messageObject.photoThumbs.get(a);
+                if (photoSize != null && !(photoSize instanceof TLRPC.TL_photoStrippedSize)
+                        && !(photoSize instanceof TLRPC.TL_photoPathSize)) {
+                    candidates.add(fileLoader.getPathToAttach(photoSize, null, false, false));
+                    candidates.add(fileLoader.getPathToAttach(photoSize, null, true, false));
+                }
+            }
+        }
+        if (!TextUtils.isEmpty(messageObject.messageOwner.attachPath)) {
+            File attachFile = new File(messageObject.messageOwner.attachPath);
+            if (isInTelegramMediaDirs(attachFile)) {
+                candidates.add(attachFile);
+            }
+        }
+        for (int a = 0, N = candidates.size(); a < N; a++) {
+            File file = candidates.get(a);
+            if (file == null || TextUtils.isEmpty(file.getPath())) {
+                continue;
+            }
+            addCachedFileCandidate(file, paths, files);
+            addCachedFileCandidate(new File(file.getAbsolutePath() + ".enc"), paths, files);
+            addCachedFileCandidate(new File(file.getAbsolutePath() + ".temp"), paths, files);
+        }
+    }
+
+    private void addFileNameInMediaDirs(String fileName, ArrayList<File> candidates) {
+        if (TextUtils.isEmpty(fileName)) {
+            return;
+        }
+        int[] dirs = new int[]{
+            FileLoader.MEDIA_DIR_CACHE,
+            FileLoader.MEDIA_DIR_IMAGE,
+            FileLoader.MEDIA_DIR_VIDEO,
+            FileLoader.MEDIA_DIR_DOCUMENT,
+            FileLoader.MEDIA_DIR_AUDIO,
+            FileLoader.MEDIA_DIR_FILES
+        };
+        for (int dirType : dirs) {
+            File dir = FileLoader.getDirectory(dirType);
+            if (dir != null) {
+                candidates.add(new File(dir, fileName));
+            }
+        }
+    }
+
+    private boolean isInTelegramMediaDirs(File file) {
+        try {
+            String path = file.getCanonicalPath();
+            int[] dirs = new int[]{
+                FileLoader.MEDIA_DIR_CACHE,
+                FileLoader.MEDIA_DIR_IMAGE,
+                FileLoader.MEDIA_DIR_VIDEO,
+                FileLoader.MEDIA_DIR_DOCUMENT,
+                FileLoader.MEDIA_DIR_AUDIO,
+                FileLoader.MEDIA_DIR_FILES,
+                FileLoader.MEDIA_DIR_STORIES
+            };
+            for (int dirType : dirs) {
+                File dir = FileLoader.getDirectory(dirType);
+                if (dir != null && path.startsWith(dir.getCanonicalPath() + File.separator)) {
+                    return true;
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return false;
+    }
+
+    private void addCachedFileCandidate(File file, HashSet<String> paths, ArrayList<File> files) {
+        try {
+            String path = file.getCanonicalPath();
+            if (paths.add(path)) {
+                files.add(file);
+            }
+        } catch (Exception e) {
+            if (paths.add(file.getAbsolutePath())) {
+                files.add(file);
+            }
+        }
+    }
+
+    private boolean hasCachedMediaForDeleteFromCache() {
+        if (selectedObject == null || selectedObject.isSponsored()) {
+            return false;
+        }
+        ArrayList<MessageObject> messageObjects = getMessagesForDeleteFromCache();
+        for (int a = 0, N = messageObjects.size(); a < N; a++) {
+            MessageObject messageObject = messageObjects.get(a);
+            if (messageObject == null || messageObject.isMediaEmpty()) {
+                continue;
+            }
+            HashSet<String> paths = new HashSet<>();
+            ArrayList<File> files = new ArrayList<>();
+            collectCachedFilesForMessage(messageObject, paths, files);
+            for (int b = 0, M = files.size(); b < M; b++) {
+                if (files.get(b).exists() && files.get(b).length() > 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private void deleteSelectedMediaFromCache() {
+        final ArrayList<MessageObject> messageObjects = getMessagesForDeleteFromCache();
+        if (messageObjects.isEmpty()) {
+            return;
+        }
+        final HashSet<String> paths = new HashSet<>();
+        final ArrayList<File> files = new ArrayList<>();
+        for (int a = 0, N = messageObjects.size(); a < N; a++) {
+            collectCachedFilesForMessage(messageObjects.get(a), paths, files);
+        }
+        // Stop any in-flight download of these files first, so nothing recreates them.
+        FileLoader fileLoader = FileLoader.getInstance(currentAccount);
+        for (int a = 0, N = messageObjects.size(); a < N; a++) {
+            MessageObject messageObject = messageObjects.get(a);
+            String fileName = messageObject.getFileName();
+            if (!TextUtils.isEmpty(fileName) && fileLoader.isLoadingFile(fileName)) {
+                fileLoader.cancelLoadFile(fileName);
+            }
+        }
+        long freedBytes = 0;
+        for (int a = 0, N = files.size(); a < N; a++) {
+            File file = files.get(a);
+            try {
+                if (file.exists()) {
+                    long length = file.length();
+                    if (file.delete()) {
+                        freedBytes += length;
+                    }
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
+        for (int a = 0, N = messageObjects.size(); a < N; a++) {
+            MessageObject messageObject = messageObjects.get(a);
+            // Prevent auto-download from immediately fetching it again; the user
+            // can tap the download button to fetch it back manually.
+            messageObject.loadingCancelled = true;
+            messageObject.mediaExists = false;
+            messageObject.attachPathExists = false;
+            messageObject.checkMediaExistance(false);
+        }
+        // Immediate in-chat refresh: visible cells rebind and show download state now.
+        updateVisibleRows();
+        if (freedBytes > 0 && BulletinFactory.canShowBulletin(this)) {
+            BulletinFactory.of(this)
+                .createSimpleBulletin(R.raw.contact_check, LocaleController.formatString(R.string.CacheWasCleared, AndroidUtilities.formatFileSize(freedBytes)))
+                .show();
+        }
+    }
+
     private void processSelectedOption(int option) {
         if (selectedObject == null || getParentActivity() == null) {
             return;
@@ -35027,6 +35244,10 @@ public class ChatActivity extends BaseFragment implements
                 }
                 preserveDim = true;
                 createDeleteMessagesAlert(selectedObject, selectedObjectGroup, true);
+                break;
+            }
+            case OPTION_DELETE_FROM_CACHE: {
+                deleteSelectedMediaFromCache();
                 break;
             }
             case OPTION_FORWARD: {
@@ -41889,7 +42110,7 @@ public class ChatActivity extends BaseFragment implements
 
                         if (isDirectAdmin &&  amount.currency == AmountUtils.Currency.STARS) {
                             bulletin[0] = BulletinFactory.of(Bulletin.BulletinWindow.make(getContext()), resourceProvider)
-                                    .createSimpleBulletin(R.raw.info, getString(R.string.SuggestedMessageAcceptStarsDisclaimer), 10)
+                                    .createSimpleBulletin(R.raw.contact_check, getString(R.string.SuggestedMessageAcceptStarsDisclaimer), 10)
                                     .setDuration(60_000)
                                     .show(true);
                         }
@@ -47857,6 +48078,12 @@ public class ChatActivity extends BaseFragment implements
                 options.add(OPTION_DELETE);
                 icons.add(deleteIconRes);
             }
+        }
+
+        if (hasCachedMediaForDeleteFromCache()) {
+            items.add(LocaleController.getString(R.string.ClearHistoryCache));
+            options.add(OPTION_DELETE_FROM_CACHE);
+            icons.add(R.drawable.msg_delete);
         }
 
         if (getMessagesController().config.walletAvailable.get() &&
