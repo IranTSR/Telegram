@@ -1796,6 +1796,15 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private boolean isRequestingFirebaseSms;
+
+    // Diagnostic build only: visible markers for the login phone flow.
+    private void diagToast(String text) {
+        try {
+            Toast.makeText(ApplicationLoader.applicationContext, text, Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
     private void fillNextCodeParams(Bundle params, TLRPC.auth_SentCode res, boolean animate) {
         if (res instanceof TLRPC.TL_auth_sentCodePaymentRequired) {
             final TLRPC.TL_auth_sentCodePaymentRequired auth = (TLRPC.TL_auth_sentCodePaymentRequired) res;
@@ -2900,7 +2909,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         public void onNextPressed(String code) {
+            diagToast("DIAG1 next pressed");
             if (getParentActivity() == null || nextPressed || isRequestingFirebaseSms) {
+                diagToast("DIAG1 blocked parent=" + (getParentActivity() != null) + " next=" + nextPressed + " firebase=" + isRequestingFirebaseSms);
                 return;
             }
 
@@ -2942,6 +2953,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     }
 
                     private void onConfirm(PhoneNumberConfirmView confirmView) {
+                        diagToast("DIAG2 confirmed");
                         confirmedNumber = true;
                         currentDoneType = DONE_TYPE_FLOATING;
                         needShowProgress(0, false);
@@ -2972,6 +2984,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                                     permissionsItems.add(Manifest.permission.READ_PHONE_NUMBERS);
                                 }
                                 if (!permissionsItems.isEmpty()) {
+                                    diagToast("DIAG3 permission gate");
                                     SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                                     if (preferences.getBoolean("firstlogin", true) || getParentActivity().shouldShowRequestPermissionRationale(Manifest.permission.READ_PHONE_STATE) || getParentActivity().shouldShowRequestPermissionRationale(Manifest.permission.READ_CALL_LOG)) {
                                         preferences.edit().putBoolean("firstlogin", false).commit();
@@ -3014,6 +3027,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     }
                 });
                 phoneNumberConfirmView.show();
+                diagToast("DIAG2 confirm shown");
                 return;
             } else confirmedNumber = false;
 
@@ -3049,6 +3063,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                         permissionsItems.add(Manifest.permission.READ_PHONE_NUMBERS);
                     }
                     if (!permissionsItems.isEmpty()) {
+                        diagToast("DIAG3 permission gate");
                         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                         if (preferences.getBoolean("firstlogin", true) || getParentActivity().shouldShowRequestPermissionRationale(Manifest.permission.READ_PHONE_STATE) || getParentActivity().shouldShowRequestPermissionRationale(Manifest.permission.READ_CALL_LOG)) {
                             preferences.edit().putBoolean("firstlogin", false).commit();
@@ -3221,6 +3236,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 params.putString("country", currentCountry.code);
             }
             nextPressed = true;
+            diagToast("DIAG4 sendCode fired");
             PhoneInputData phoneInputData = new PhoneInputData();
             phoneInputData.phoneNumber = "+" + codeField.getText() + " " + phoneField.getText();
             phoneInputData.country = currentCountry;
@@ -3228,6 +3244,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 nextPressed = false;
                 if (error == null) {
+                    diagToast("DIAG5 success " + (response == null ? "null" : response.getClass().getSimpleName()) + (response instanceof TLRPC.auth_SentCode && ((TLRPC.auth_SentCode) response).type != null ? " type=" + ((TLRPC.auth_SentCode) response).type.getClass().getSimpleName() : ""));
                     if (response instanceof TLRPC.TL_auth_sentCodeSuccess) {
                         final TLRPC.auth_Authorization auth = ((TLRPC.TL_auth_sentCodeSuccess) response).authorization;
                         if (auth instanceof TLRPC.TL_auth_authorizationSignUpRequired) {
@@ -3243,6 +3260,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                         fillNextCodeParams(params, (TLRPC.auth_SentCode) response);
                     }
                 } else {
+                    diagToast("DIAG6 error " + error.code + " " + error.text);
                     if (error.text != null) {
                         if (error.text.contains("SESSION_PASSWORD_NEEDED")) {
                             TL_account.getPassword req2 = new TL_account.getPassword();
